@@ -1,16 +1,23 @@
 from helpers import *
 
 """
-This is for creating the different piece classes
+This script contains the player and piece classes.
+
+The player class manages the owned pieces, and the castling
+and en passant rights.
+
+The Piece class is abstract and determines shared traits for 
+all of the piece subclasses. Each piece tracks its direction
+based on which player it is owned by, its position, 
+and special pieces track additional information.
 """
 
 
 class Player:
     """
     The player class owns pieces, and is split into the two
-    chess players
-
-    This class also will get the user input for each player
+    chess players. Each player manages their own castling rights, and
+    tracks the square the opponent can capture by en passant if it exists
     """
     def __init__(self, player, pieces, q_castle=True, k_castle=True, en_passant=None):
         self.player = player
@@ -68,6 +75,7 @@ class Player:
         return [piece.position for piece in self.owned_pieces]
     
     def get_piece_at_position(self, position):
+        """return the piece object that has its position at given coordinates"""
         found_piece = None
         for piece in self.owned_pieces:
             if (piece.position[0] == position[0] and piece.position[1] == position[1]):
@@ -75,6 +83,7 @@ class Player:
         return found_piece
 
     def update_castling_rights(self, piece):
+        """update castling rights for the player after king or rook is moved"""
         if isinstance(piece, King):
             self.q_castle = False
             self.k_castle = False
@@ -85,6 +94,8 @@ class Player:
                 self.k_castle = False
 
     def update_en_passant(self, piece, start, end, is_curr):
+        """update en passant rights based on if they are the current player,
+        and if they have made a pawn move which opens en passant for the opponent"""
         if isinstance(piece, Pawn) and (abs(start[0] - end[0])) == 2 and is_curr == True:
             self.en_passant = add_tuple(start, (-self.player, 0))
         else:
@@ -98,7 +109,7 @@ class Piece:
     which can be owned by a player, it implements a shared position
     and requires each piece to have a method to find its valid moves
 
-    User 1 to indicate white player and -1 to indicate black player
+    Uses 1 to indicate white player and -1 to indicate black player
         This is so that the pawns get their direction specified inherently
         by their color
     """
@@ -135,9 +146,11 @@ class Piece:
                 0 <= position[0] < 8 and 0 <= position[1] < 8)
 
     def get_valid_moves(self, hero, opponent):
+        """must be implemented in each subclass"""
         raise Exception("get_valid_moves needs to be implemented in each subclass")
 
     def update_position(self, new_position):
+        """must be implemented in each subclass"""
         raise Exception("update_position needs to be implemented in each subclass")
     
     def validate_boolean(self, name, boolean):
@@ -147,8 +160,8 @@ class Piece:
 
 class Pawn(Piece):
     """
-    The Pawn has a unique variable has_moved which handles the double
-    move on turn 1
+    The Pawn can move one square forward, one square forward diagonally if it is a capture
+    (including en passant) or two squares forward if it has not moved previously
     """
     def __init__(self, position, has_moved=False, direction=1):
         super().__init__(position, direction)
@@ -165,6 +178,7 @@ class Pawn(Piece):
         self.__has_moved = has_moved
 
     def get_valid_moves(self, hero, opponent):
+        """get the valid moves for this piece"""
         valid_moves = []
         check_move = add_tuple(self.position, (- self.direction * 1, 0))
         if (super().validate_position(check_move) and hero.get_piece_at_position(check_move)
@@ -185,14 +199,19 @@ class Pawn(Piece):
         return(valid_moves)
 
     def update_position(self, new_position):
+        """update piece position"""
         self.__init__(new_position, has_moved=True, direction = super().direction)
 
 
 class Rook(Piece):
+    """
+    The rook can moved orthogonally until it reaches a piece in each direction
+    """
     def __init__(self, position, direction):
         super().__init__(position, direction)
     
     def get_valid_moves(self, hero, opponent):
+        """get the valid moves for this piece"""
         move_directions = [(1, 0), (0, 1), (-1, 0), (0, -1)]
         valid_moves = []
         for direction in move_directions:
@@ -211,10 +230,14 @@ class Rook(Piece):
 
 
 class Knight(Piece):
+    """
+    the knight can move in L-shapes in any of the possible directions, and can jump pieces
+    """
     def __init__(self, position, direction):
         super().__init__(position, direction)
     
     def get_valid_moves(self, hero, opponent):
+        """get the valid moves for this piece"""
         move_directions = [(1, 2), (2, 1), (-1, 2), (2, -1), (1, -2), (-2, 1), (-1, -2), (-2, -1)]
         valid_moves = []
         for direction in move_directions:
@@ -229,10 +252,14 @@ class Knight(Piece):
 
 
 class Bishop(Piece):
+    """
+    The bishop can move diagonally in any direction until it meets a piece
+    """
     def __init__(self, position, direction):
         super().__init__(position, direction)
     
     def get_valid_moves(self, hero, opponent):
+        """get the valid moves for this piece"""
         move_directions = [(1, 1), (1, -1), (-1, 1), (-1, -1)]
         valid_moves = []
         for direction in move_directions:
@@ -250,10 +277,14 @@ class Bishop(Piece):
 
 
 class King(Piece):
+    """
+    The king can move 1 square in any direction (diagonally or orthogonally) with the option
+    of castling if the king and the rook on the correponding side has not moved"""
     def __init__(self, position, direction):
         super().__init__(position, direction)
 
     def get_valid_moves(self, hero, opponent):
+        """get the valid moves for this piece"""
         move_directions = [(1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1)]
         valid_moves = []
         for direction in move_directions:
@@ -262,6 +293,7 @@ class King(Piece):
             is None):
                 valid_moves.append((check_move))
 
+        """check ability to castle king-side"""
         if hero.k_castle:
             for i in range(1, 3):
                 if (opponent.get_piece_at_position(add_tuple(self.position, (0, i)))
@@ -270,6 +302,7 @@ class King(Piece):
                 else:
                     valid_moves.append(add_tuple(self.position, (0, 2)))
 
+        """check ability to castle queen-side"""
         if hero.q_castle:
             for i in range(1, 4):
                 if (opponent.get_piece_at_position(add_tuple(self.position, (0, -i)))
@@ -285,10 +318,14 @@ class King(Piece):
 
 
 class Queen(Piece):
+    """
+    the queen can move as a bishop or a rook
+    """
     def __init__(self, position, direction):
         super().__init__(position, direction)
 
     def get_valid_moves(self, hero, opponent):
+        """get the valid moves for this piece"""
         move_directions = [(1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1)]
         valid_moves = []
         for direction in move_directions:
